@@ -1,0 +1,142 @@
+<!doctype html>
+<html>
+<head>
+  <meta charset="utf-8">
+  <title>JS Doom Clone</title>
+  <style>
+    body { margin:0; background:#000; display:flex; justify-content:center; align-items:center; height:100vh; }
+    canvas { image-rendering:pixelated; border:1px solid #444; }
+  </style>
+</head>
+<body>
+<canvas id="game" width="640" height="400"></canvas>
+<script>
+const canvas = document.getElementById("game");
+const ctx = canvas.getContext("2d");
+
+const W = canvas.width;
+const H = canvas.height;
+
+// simple map: 1 = wall, 0 = empty
+const map = [
+  "111111111111",
+  "100000000001",
+  "101111011101",
+  "100100010001",
+  "101100010101",
+  "100000000001",
+  "111111111111"
+];
+const MAP_W = map[0].length;
+const MAP_H = map.length;
+
+// player
+let px = 3.5;
+let py = 3.5;
+let pa = 0; // angle
+const FOV = Math.PI / 3;
+const MOVE_SPEED = 0.06;
+const ROT_SPEED = 0.04;
+
+const keys = {};
+window.addEventListener("keydown", e => keys[e.code] = true);
+window.addEventListener("keyup",   e => keys[e.code] = false);
+
+function isWall(x, y) {
+  const mx = x | 0;
+  const my = y | 0;
+  if (mx < 0 || my < 0 || mx >= MAP_W || my >= MAP_H) return true;
+  return map[my][mx] === "1";
+}
+
+function update() {
+  if (keys["ArrowLeft"])  pa -= ROT_SPEED;
+  if (keys["ArrowRight"]) pa += ROT_SPEED;
+
+  const dx = Math.cos(pa) * MOVE_SPEED;
+  const dy = Math.sin(pa) * MOVE_SPEED;
+
+  if (keys["KeyW"]) {
+    if (!isWall(px + dx, py)) px += dx;
+    if (!isWall(px, py + dy)) py += dy;
+  }
+  if (keys["KeyS"]) {
+    if (!isWall(px - dx, py)) px -= dx;
+    if (!isWall(px, py - dy)) py -= dy;
+  }
+
+  // strafing
+  const sx = Math.cos(pa + Math.PI / 2) * MOVE_SPEED;
+  const sy = Math.sin(pa + Math.PI / 2) * MOVE_SPEED;
+  if (keys["KeyA"]) {
+    if (!isWall(px + sx, py)) px += sx;
+    if (!isWall(px, py + sy)) py += sy;
+  }
+  if (keys["KeyD"]) {
+    if (!isWall(px - sx, py)) px -= sx;
+    if (!isWall(px, py - sy)) py -= sy;
+  }
+}
+
+function render() {
+  // sky
+  ctx.fillStyle = "#202030";
+  ctx.fillRect(0, 0, W, H / 2);
+  // floor
+  ctx.fillStyle = "#303030";
+  ctx.fillRect(0, H / 2, W, H / 2);
+
+  for (let x = 0; x < W; x++) {
+    const cameraX = 2 * x / W - 1; // -1..1
+    const rayAngle = pa + cameraX * (FOV / 2);
+
+    const rayDirX = Math.cos(rayAngle);
+    const rayDirY = Math.sin(rayAngle);
+
+    let dist = 0;
+    let hit = false;
+    const step = 0.02;
+    while (!hit && dist < 20) {
+      dist += step;
+      const testX = px + rayDirX * dist;
+      const testY = py + rayDirY * dist;
+      if (isWall(testX, testY)) hit = true;
+    }
+
+    const corrected = dist * Math.cos(rayAngle - pa);
+    const lineH = (H / corrected) | 0;
+    let y1 = (H / 2 - lineH / 2) | 0;
+    let y2 = y1 + lineH;
+    if (y1 < 0) y1 = 0;
+    if (y2 > H) y2 = H;
+
+    const shade = Math.max(0.2, 1 - corrected / 10);
+    const c = (shade * 255) | 0;
+    ctx.strokeStyle = `rgb(${c},${c},${c})`;
+    ctx.beginPath();
+    ctx.moveTo(x, y1);
+    ctx.lineTo(x, y2);
+    ctx.stroke();
+  }
+
+  // simple minimap
+  const scale = 8;
+  for (let my = 0; my < MAP_H; my++) {
+    for (let mx = 0; mx < MAP_W; mx++) {
+      ctx.fillStyle = map[my][mx] === "1" ? "#888" : "#111";
+      ctx.fillRect(mx * scale, my * scale, scale, scale);
+    }
+  }
+  ctx.fillStyle = "#0f0";
+  ctx.fillRect(px * scale - 2, py * scale - 2, 4, 4);
+}
+
+function loop() {
+  update();
+  render();
+  requestAnimationFrame(loop);
+}
+loop();
+</script>
+</body>
+</html>
